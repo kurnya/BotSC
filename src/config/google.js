@@ -8,8 +8,8 @@ import { logger } from '../utils/logger.js';
 const OAUTH_CLIENT_PATH = path.resolve(process.cwd(), 'oauth_client.json');
 const OAUTH_TOKEN_PATH = path.resolve(process.cwd(), 'src/auth/oauth_token.json');
 const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive'];
-const REDIRECT_PORT = 3000;
-const REDIRECT_URI = `http://localhost:${REDIRECT_PORT}`;
+const REDIRECT_PORT = Number(process.env.OAUTH_PORT) || 3000;
+const REDIRECT_URI = process.env.OAUTH_REDIRECT_URI || 'http://localhost:3000';
 
 let cachedDriveClient = null;
 let cachedSheetsClient = null;
@@ -70,7 +70,7 @@ async function runOAuthFlow(oAuth2Client) {
     console.log('\n========================================');
     console.log('Buka URL berikut di browser untuk otorisasi Google Drive:');
     console.log('\n' + authUrl + '\n');
-    console.log('Menunggu callback di http://localhost:' + REDIRECT_PORT + ' ...');
+    console.log('Menunggu callback di ' + REDIRECT_URI + ' (listen port ' + REDIRECT_PORT + ') ...');
     console.log('========================================\n');
 
     const server = http.createServer(async (req, res) => {
