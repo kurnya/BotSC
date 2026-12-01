@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import { getAppConfig } from './config/auth.js';
@@ -102,9 +102,12 @@ async function startBot() {
 
   let version;
   try {
-    const result = await fetchLatestBaileysVersion();
+    // fetchLatestBaileysVersion() bisa mengembalikan versi usang -> WhatsApp menolak (405).
+    // Ambil versi live dari WA Web; fallback ke Baileys jika gagal / tidak terbaru.
+    const live = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5_000) });
+    const result = live.isLatest ? live : await fetchLatestBaileysVersion();
     version = result.version;
-    logger.info('Baileys version fetched', { version });
+    logger.info('Baileys version fetched', { version, isLatest: live.isLatest });
   } catch {
     version = [2, 3000, 1023565401];
     logger.warning('Could not fetch Baileys version, using fallback', { version });

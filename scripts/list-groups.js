@@ -3,7 +3,7 @@
  * Jalankan: node scripts/list-groups.js
  */
 
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { getAppConfig } from '../src/config/auth.js';
 
@@ -14,7 +14,8 @@ async function listGroups() {
 
   const { state } = await useMultiFileAuthState(config.whatsappSessionFolder);
 
-  const { version } = await fetchLatestBaileysVersion();
+  const live = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5_000) });
+  const { version } = live.isLatest ? live : await fetchLatestBaileysVersion();
 
   const sock = makeWASocket({
     version,
