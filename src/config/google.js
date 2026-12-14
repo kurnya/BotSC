@@ -1,6 +1,7 @@
 import path from 'node:path';
 import fs from 'fs-extra';
 import http from 'node:http';
+import readline from 'node:readline';
 import { google } from 'googleapis';
 import { getGoogleCredentials } from './auth.js';
 import { logger } from '../utils/logger.js';
@@ -70,37 +71,80 @@ async function runOAuthFlow(oAuth2Client) {
     console.log('\n========================================');
     console.log('Buka URL berikut di browser untuk otorisasi Google Drive:');
     console.log('\n' + authUrl + '\n');
-    console.log('Menunggu callback di ' + REDIRECT_URI + ' (listen port ' + REDIRECT_PORT + ') ...');
+    console.log('Jika dijalankan di server (Pterodactyl): setelah klik Izinkan, browser akan');
+    console.log('menampilkan "localhost menolak terhubung". Itu normal. Salin URL lengkap dari');
+    console.log('address bar (http://localhost:3000/?code=...) lalu tempel ke kolom');
+    console.log('"Type a command" di console ini dan tekan Enter.');
+    console.log('(Di PC lokal, callback otomatis ditangkap di ' + REDIRECT_URI + ')');
     console.log('========================================\n');
 
-    const server = http.createServer(async (req, res) => {
+    let done = false;
+    let server = null;
+    let rl = null;
+
+    const cleanup = () => {
+      try { server?.close(); } catch {}
+      try { rl?.close(); } catch {}
+    };
+
+    const finish = async (code) => {
+      if (done) return;
+      done = true;
       try {
-        const url = new URL(req.url, REDIRECT_URI);
-        const code = url.searchParams.get('code');
-        if (!code) {
-          res.end('Tidak ada code. Coba lagi.');
-          return;
-        }
-
-        res.end('<h2>Otorisasi berhasil! Tutup tab ini dan kembali ke terminal.</h2>');
-        server.close();
-
         const { tokens } = await oAuth2Client.getToken(code);
         oAuth2Client.setCredentials(tokens);
         await saveToken(oAuth2Client);
         logger.info('OAuth token berhasil disimpan — tidak perlu login lagi');
+        cleanup();
         resolve();
       } catch (err) {
-        server.close();
+        cleanup();
         reject(err);
       }
+    };
+
+    // Ambil code dari URL lengkap, query string, atau code mentah
+    const extractCode = (input) => {
+      const text = input.trim();
+      if (!text) return null;
+      try {
+        const code = new URL(text).searchParams.get('code');
+        if (code) return code;
+      } catch {}
+      const match = text.match(/[?&]code=([^&\s]+)/);
+      if (match) return decodeURIComponent(match[1]);
+      if (/^4\/[\w-]+/.test(text)) return text;
+      return null;
+    };
+
+    // Mode server: tempel URL/code lewat stdin (console Pterodactyl)
+    rl = readline.createInterface({ input: process.stdin });
+    rl.on('line', (line) => {
+      const code = extractCode(line);
+      if (code) finish(code);
+      else if (line.trim()) console.log('Tidak ada "code=" di input tadi. Tempel URL lengkap dari address bar.');
+    });
+
+    // Mode lokal: tangkap callback HTTP otomatis
+    server = http.createServer(async (req, res) => {
+      const url = new URL(req.url, REDIRECT_URI);
+      const code = url.searchParams.get('code');
+      if (!code) {
+        res.end('Tidak ada code. Coba lagi.');
+        return;
+      }
+      res.end('<h2>Otorisasi berhasil! Tutup tab ini dan kembali ke terminal.</h2>');
+      finish(code);
     });
 
     server.listen(REDIRECT_PORT, () => {
       logger.info(`OAuth server listening on port ${REDIRECT_PORT}`);
     });
 
-    server.on('error', reject);
+    // Port bentrok tidak fatal: mode tempel via console tetap jalan
+    server.on('error', (err) => {
+      logger.warn({ err: err.message }, 'OAuth callback server gagal start, pakai mode tempel URL via console');
+    });
   });
 }
 
