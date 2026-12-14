@@ -6,7 +6,7 @@ import qrcode from 'qrcode-terminal';
 import { getAppConfig } from './config/auth.js';
 import { getGoogleClients, createSpreadsheet } from './config/google.js';
 import { initSheetCounter, ensureSpreadsheetHeader } from './services/sheets.js';
-import { handleImageMessage } from './handlers/imageHandler.js';
+import { handleImageMessage, extractImageMessage } from './handlers/imageHandler.js';
 import { logger } from './utils/logger.js';
 import { MessageQueue } from './utils/queue.js';
 import { createDocumentServer } from './server.js';
@@ -19,7 +19,13 @@ process.on('uncaughtException', (error) => {
 
 process.on('unhandledRejection', (reason) => {
   const message = reason instanceof Error ? reason.message : String(reason);
-  logger.error('Unhandled promise rejection', { reason: message });
+  logger.error('Unhandled promise rejection', {
+    reason: message,
+    statusCode: reason?.output?.statusCode,
+    data: reason?.data,
+    // Stack menunjukkan fungsi asal error (mis. query Baileys vs kode kita)
+    stack: reason instanceof Error ? reason.stack?.split('\n').slice(0, 6).join(' | ') : undefined
+  });
 });
 
 // ── Inisialisasi Google clients sekali saja — tidak diulang saat reconnect ──
@@ -183,10 +189,13 @@ async function startBot() {
 
       // Log ID grup setiap ada pesan masuk (untuk debugging dan setup)
       const groupName = msg.pushName || 'Unknown Group';
-      logger.info('📩 Message from group', { 
-        groupId: remoteJid, 
+      const imageMessage = extractImageMessage(msg.message);
+      logger.info('📩 Message from group', {
+        groupId: remoteJid,
         groupName,
-        hasImage: !!msg.message?.imageMessage 
+        hasImage: !!imageMessage,
+        // Tipe pesan mentah, untuk melihat bungkus yang tidak dikenali
+        msgKeys: Object.keys(msg.message || {}).join(',') || 'none'
       });
 
       // Filter grup tertentu jika ALLOWED_GROUP_IDS diset
@@ -195,7 +204,6 @@ async function startBot() {
         continue;
       }
 
-      const imageMessage = msg.message?.imageMessage;
       if (!imageMessage) continue;
 
       // Masukkan ke antrian agar tidak race condition saat concurrent upload

@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import 'dayjs/locale/id.js';
-import { downloadContentFromMessage } from '@whiskeysockets/baileys';
+import { downloadContentFromMessage, normalizeMessageContent } from '@whiskeysockets/baileys';
 import { getAppConfig } from '../config/auth.js';
 import { buildBaseFilename } from '../utils/filename.js';
 import { sha256File } from '../utils/hash.js';
@@ -22,6 +22,15 @@ function formatRatio(beforeSize, afterSize) {
   return `${(((beforeSize - afterSize) / beforeSize) * 100).toFixed(2)}%`;
 }
 
+// Ambil imageMessage walau terbungkus (pesan sementara, view-once, album/associatedChildMessage, dll.)
+export function extractImageMessage(message) {
+  if (!message) return null;
+  let content = normalizeMessageContent(message);
+  const child = content?.associatedChildMessage?.message;
+  if (child) content = normalizeMessageContent(child);
+  return content?.imageMessage || null;
+}
+
 export async function handleImageMessage({ msg, client, drive, sheets, spreadsheetId: runtimeSpreadsheetId }) {
   const { timezone: tz, webpQuality, driveRootFolderId } = getAppConfig();
   if (!driveRootFolderId || !runtimeSpreadsheetId) {
@@ -37,7 +46,7 @@ export async function handleImageMessage({ msg, client, drive, sheets, spreadshe
   const tanggal = timestamp.format('DD/MM/YYYY');
   const jam = timestamp.format('HH:mm:ss');
 
-  const media = msg.message?.imageMessage;
+  const media = extractImageMessage(msg.message);
   if (!media) return;
 
   const caption = media.caption || '';
