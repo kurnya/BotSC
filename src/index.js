@@ -195,7 +195,11 @@ async function startBot() {
         groupName,
         hasImage: !!imageMessage,
         // Tipe pesan mentah, untuk melihat bungkus yang tidak dikenali
-        msgKeys: Object.keys(msg.message || {}).join(',') || 'none'
+        msgKeys: Object.keys(msg.message || {}).join(',') || 'none',
+        // Jika msgKeys 'none': pesan gagal didekripsi (lihat stub di bawah)
+        stubType: msg.messageStubType,
+        stubParams: msg.messageStubParameters?.join(' | '),
+        participant: msg.key?.participant
       });
 
       // Filter grup tertentu jika ALLOWED_GROUP_IDS diset
