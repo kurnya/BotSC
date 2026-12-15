@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@google-cloud/local-auth": "^3.0.1",
-    "@whiskeysockets/baileys": "^6.7.18",
+    "@whiskeysockets/baileys": "^7.2.2",
     "dayjs": "^1.11.13",
     "dotenv": "^16.4.7",
     "fs-extra": "^11.3.0",
